@@ -2,6 +2,16 @@
 
 Newest first. Bump `version` in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` for every release, or installed copies won't update.
 
+## 0.3.1 (2026-12-02)
+
+- **Hooks:** command rules now replay every `cd`, `chdir`, `Set-Location` or `pushd` before the command they check,
+  in order, then apply a `git -C`. Before, only a `cd` at the very start of the command line counted, so
+  `Remove-Item x; cd <repo>; git commit` was judged from the session folder (a false `git.main-branch` warning in a
+  non-Unity repo). Asset move and delete checks, commit checks and the `unity command` context all use the folder
+  each step really runs in. Windows backslash paths are no longer mangled when quotes are stripped.
+- **Tests:** 120 cases (cd after another command, cd out and back, relative cd chains, `Set-Location -Path`, cd
+  before `rm`).
+
 ## 0.3.0 (2026-12-02)
 
 Refreshed from Quin Henshaw's [Unity CLI Extensions](https://github.com/qhenshaw/UnityCLIExtensions) 0.36.1 (MIT),

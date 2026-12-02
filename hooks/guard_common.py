@@ -25,6 +25,46 @@ SKIPPED_PATH_PARTS = ("/ThirdParty/", "/Library/", "/PackageCache/")
 GENERIC_FOLDER_NAMES = {"Scripts", "Runtime", "Editor", "Tests", "Prefabs", "Data", "UI"}
 
 
+CD_STEP = re.compile(
+    r"(?:^|[;&|\n(])\s*(?:cd|chdir|Set-Location|sl|pushd)(?:\s+-(?:Path|LiteralPath))?\s+"
+    r"(\"[^\"]*\"|'[^']*'|[^\s;&|)]+)",
+    re.IGNORECASE,
+)
+GIT_DIR_FLAG = re.compile(r"(?<![\w-])git(?:\.exe)?\s+-C\s+(\"[^\"]*\"|'[^']*'|[^\s;&|]+)")
+
+
+def strip_quotes(token):
+    """A shell word without its surrounding quotes. Backslashes are kept, so Windows paths survive."""
+    if len(token) >= 2 and token[0] == token[-1] and token[0] in "\"'":
+        return token[1:-1]
+    return token
+
+
+def resolve_path(token, base):
+    """A path word resolved against the folder it is used from."""
+    path = os.path.expanduser(strip_quotes(token))
+    return os.path.normpath(path if os.path.isabs(path) else os.path.join(base, path))
+
+
+def directory_at(command, cwd, position=None):
+    """
+    The folder a shell command is in at a position in the command line: every cd, Set-Location or pushd before that
+    point is replayed in order, starting from the session folder.
+    """
+    end = len(command) if position is None else position
+    current = cwd
+    for match in CD_STEP.finditer(command, 0, end):
+        current = resolve_path(match.group(1), current)
+    return current
+
+
+def git_directory(command, cwd, git_match):
+    """The repository folder a git command acts on: the folder it runs in, then its own -C if it has one."""
+    base = directory_at(command, cwd, git_match.start())
+    flag = GIT_DIR_FLAG.match(command, git_match.start())
+    return resolve_path(flag.group(1), base) if flag else base
+
+
 def group_env_name(group):
     return "BRADENS_" + group.upper().replace("-", "_") + "_GUARD"
 

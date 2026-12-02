@@ -21,16 +21,6 @@ SCRIPT_EVAL = re.compile(
     r"\s+eval\b|(?:^|[;&|\n]|\bbash\s+)\s*[\"']?(?:[\w:.~-]*[\\/])*unity-eval\.sh"
 )
 GIT_COMMIT = re.compile(r"(?<![\w-])git(\.exe)?(\s+-[Cc]\s+(\"[^\"]*\"|'[^']*'|\S+))*\s+commit\b")
-GIT_DIR_FLAG = re.compile(r"(?<![\w-])git(?:\.exe)?\s+-C\s+(\"[^\"]*\"|'[^']*'|\S+)")
-LEADING_CD = re.compile(r"^\s*(?:cd|Set-Location|sl|pushd)\s+(\"[^\"]*\"|'[^']*'|\S+)\s*(?:&&|;)")
-
-
-def repo_dir_for(command, cwd):
-    match = GIT_DIR_FLAG.search(command) or LEADING_CD.search(command)
-    if not match:
-        return cwd
-    path = os.path.expanduser(match.group(1).strip("\"'"))
-    return path if os.path.isabs(path) else os.path.join(cwd, path)
 
 
 def current_branch(repo_dir):
@@ -51,20 +41,21 @@ def main():
         return
     command = (event.get("tool_input") or {}).get("command") or ""
     cwd = event.get("cwd") or os.getcwd()
-    repo_dir = repo_dir_for(command, cwd)
-    ctx = gc.Context(repo_dir)
-    if not ctx.in_unity:
-        return
-
     findings = gc.Findings()
-    if SCRIPT_EVAL.search(command) and ctx.enabled("unity-cli.script-eval"):
-        findings.add(
-            "unity-cli.script-eval",
-            "That used script eval. For anything you'll run again, write a custom `unity command` (or a debug "
-            "menu control) or a reusable script under Tools/ instead of one-off evals.",
-        )
-    if GIT_COMMIT.search(command) and ctx.enabled("git.main-branch"):
-        branch = current_branch(repo_dir)
+    script_eval = SCRIPT_EVAL.search(command)
+    if script_eval:
+        ctx = gc.Context(gc.directory_at(command, cwd, script_eval.start()))
+        if ctx.unity_enabled("unity-cli.script-eval"):
+            findings.add(
+                "unity-cli.script-eval",
+                "That used script eval. For anything you'll run again, write a custom `unity command` (or a debug "
+                "menu control) or a reusable script under Tools/ instead of one-off evals.",
+            )
+    commit = GIT_COMMIT.search(command)
+    if commit:
+        repo_dir = gc.git_directory(command, cwd, commit)
+        ctx = gc.Context(repo_dir)
+        branch = current_branch(repo_dir) if ctx.unity_enabled("git.main-branch") else None
         if branch in MAIN_BRANCHES:
             findings.add(
                 "git.main-branch",

@@ -345,6 +345,11 @@ def command_guard_cases(tmp, unity, plain):
     check("glob with meta passes", g, cmd_ev("rm Assets/_Project/A.png*", unity), ALLOW)
     check("rm ThirdParty blocked", g, cmd_ev("rm -rf Assets/ThirdParty/Pack", unity), BLOCK, "assets.third-party")
     check("rm outside Unity passes", g, cmd_ev("rm Assets/x.png", plain), ALLOW)
+    check("cd into Unity then rm without meta blocked", g,
+          cmd_ev(f'echo hi; cd "{unity}"; rm Assets/_Project/A.png', plain), BLOCK, "assets.shell-meta")
+    check("cd out of Unity then rm passes", g, cmd_ev(f'cd "{plain}"; rm Assets/x.png', unity), ALLOW)
+    check("unity command after cd uses that project's config", g,
+          cmd_ev(f'cd "{plain}"; unity command play --project-path C:/p --caller plugin --skill x', unity), ALLOW)
 
 
 def commit_cases(tmp, unity):
@@ -429,6 +434,14 @@ def command_lint_cases(unity, plain):
     check("cd into a non-Unity repo from a Unity session", g,
           cmd_ev(f'cd "{other}"; git commit -m "x"', unity, "PowerShell"), ALLOW)
     check("git -C a non-Unity repo from a Unity session", g, cmd_ev(f'git -C "{other}" commit -m "x"', unity), ALLOW)
+    check("cd after another command, into a non-Unity repo", g,
+          cmd_ev(f'Remove-Item -Force x.tmp; cd {other}; git add -A; git commit -m "x"', unity, "PowerShell"), ALLOW)
+    check("cd out and back into the Unity repo", g,
+          cmd_ev(f'cd "{other}"; cd "{unity}"; git commit -m "x"', plain), WARN, "git.main-branch")
+    check("relative cd chain into a non-Unity repo", g,
+          cmd_ev('cd ..; cd plugin-repo; git commit -m "x"', unity, "PowerShell"), ALLOW)
+    check("Set-Location -Path into a non-Unity repo", g,
+          cmd_ev(f"Set-Location -Path '{other}'; git commit -m x", unity, "PowerShell"), ALLOW)
     git(unity, "switch", "-q", "-c", "feature/gate")
     check("commit on feature branch passes", g, cmd_ev('git commit -m "x"', unity), ALLOW)
 

@@ -51,8 +51,6 @@ UNITY_COMMAND = re.compile(
 HELP_FLAG = re.compile(r"(^|\s)(--help|-h)(\s|$)")
 PROJECT_PATH_VALUE = re.compile(r"--project-path[=\s]+(\"[^\"]*\"|'[^']*'|\S+)")
 GIT_COMMIT = re.compile(r"(?<![\w-])git(\.exe)?(\s+-[Cc]\s+(\"[^\"]*\"|'[^']*'|\S+))*\s+commit\b")
-GIT_DIR_FLAG = re.compile(r"(?<![\w-])git(?:\.exe)?\s+-C\s+(\"[^\"]*\"|'[^']*'|\S+)")
-LEADING_CD = re.compile(r"^\s*(?:cd|Set-Location|sl|pushd)\s+(\"[^\"]*\"|'[^']*'|\S+)\s*(?:&&|;)")
 GIT_ADD_ALL_BEFORE_COMMIT = re.compile(
     r"(?<![\w-])git(\.exe)?(\s+-C\s+\S+)?\s+add\s+([^;&|]*\s)?(-A|--all|\.|\*)(\s|;|&|\|)[\s\S]*\bcommit\b"
 )
@@ -61,18 +59,14 @@ EDITOR_PATH = re.compile(
     r"([A-Za-z]:[\\/]|/Applications/|/opt/|/home/[^/\s]+/)[^'\"\n]*?(UnityYAMLMerge|Hub[\\/]+Editor[\\/])",
     re.IGNORECASE,
 )
-SEGMENT_SPLIT = re.compile(r"&&|\|\||;|\||\n")
+SEGMENT = re.compile(r"[^;&|\n]+")
 REMOVE_VERBS = {"rm", "del", "erase", "remove-item", "ri", "rmdir", "rd"}
 MOVE_VERBS = {"mv", "move", "move-item", "mi", "rename-item", "ren", "rni"}
 DESTINATION_FLAGS = {"-destination", "-dest", "-newname"}
 
 
-def unquote(token):
-    try:
-        parts = shlex.split(token)
-    except ValueError:
-        return token.strip("\"'")
-    return parts[0] if parts else token
+unquote = gc.strip_quotes
+resolve = gc.resolve_path
 
 
 def git(repo_dir, *args, stdin=None):
@@ -86,15 +80,6 @@ def git(repo_dir, *args, stdin=None):
         return None
     return result.stdout
 
-
-def resolve(path, cwd):
-    path = os.path.expanduser(unquote(path))
-    return path if os.path.isabs(path) else os.path.join(cwd, path)
-
-
-def repo_dir_for(command, cwd):
-    match = GIT_DIR_FLAG.search(command) or LEADING_CD.search(command)
-    return resolve(match.group(1), cwd) if match else cwd
 
 
 def unity_rel(path):
@@ -180,15 +165,17 @@ def operation_targets(tokens):
 
 
 def check_shell_assets(command, tool_name, cwd, findings):
-    for segment in SEGMENT_SPLIT.split(command):
+    for segment_match in SEGMENT.finditer(command):
+        segment = segment_match.group(0)
         kind, paths = operation_targets(split_tokens(segment.strip(), tool_name))
         if not kind:
             continue
-        named = {gc.normalize(resolve(p, cwd)).lower() for p in paths}
+        here = gc.directory_at(command, cwd, segment_match.start())
+        named = {gc.normalize(resolve(p, here)).lower() for p in paths}
         for raw in paths:
             if "Assets" not in raw:
                 continue
-            full = resolve(raw, cwd)
+            full = resolve(raw, here)
             root, rel = unity_rel(full)
             if not root or not rel.startswith(ASSETS_PREFIX):
                 continue
@@ -352,7 +339,7 @@ def check_editor_path(repo_root, findings):
         )
 
 
-def commit_findings(command, cwd, findings):
+def commit_findings(command, cwd, commit_match, findings):
     ctx = gc.Context(None)
     if any(dash in command for dash in DASHES) and ctx.enabled("commit.dash"):
         findings.add(
@@ -361,7 +348,7 @@ def commit_findings(command, cwd, findings):
             "colon or plain hyphen.",
         )
 
-    top = git(repo_dir_for(command, cwd), "rev-parse", "--show-toplevel")
+    top = git(gc.git_directory(command, cwd, commit_match), "rev-parse", "--show-toplevel")
     if not top:
         return
     repo_root = top.decode().strip()
@@ -427,14 +414,16 @@ def main():
     tool_name = event["tool_name"]
     command = (event.get("tool_input") or {}).get("command") or ""
     cwd = event.get("cwd") or os.getcwd()
-    ctx = gc.Context(repo_dir_for(command, cwd))
+    unity_call = UNITY_COMMAND.search(command)
+    ctx = gc.Context(gc.directory_at(command, cwd, unity_call.start() if unity_call else None))
 
     findings = gc.Findings()
     check_unity_cli(command, ctx, findings)
     try:
         check_shell_assets(command, tool_name, cwd, findings)
-        if GIT_COMMIT.search(command):
-            commit_findings(command, cwd, findings)
+        commit_match = GIT_COMMIT.search(command)
+        if commit_match:
+            commit_findings(command, cwd, commit_match, findings)
     except (OSError, subprocess.SubprocessError, ValueError):
         pass
     if findings:
