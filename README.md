@@ -151,11 +151,37 @@ claude plugin eval . --ablation none --no-publish -j 4
 
 Results go to `evals/results/` (git-ignored).
 
+## Companion: Unity CLI Extensions
+
+Quin Henshaw's [Unity CLI Extensions](https://github.com/qhenshaw/UnityCLIExtensions) (MIT) is a Unity package, not a
+Claude Code plugin. It adds `unity command cliext.*` commands to a project (waiting for compiles, edit batches, VFX
+Graph, Shader Graph, Input, UI Toolkit, Animator and Addressables editing, scene diffs), prevents and answers blocking
+Editor dialogs, and on Windows runs a watchdog that clicks through the ones that still appear.
+
+It is optional. Install it per project from Package Manager > + > Add package from git URL:
+
+```
+https://github.com/qhenshaw/UnityCLIExtensions.git
+```
+
+Add `#<version>` (for example `#0.36.1`) to lock a project to one version. When installed it copies its `unity-cliext*` skills (up to nine, depending on
+which Unity packages the project has) and `clarify` into the project's `.claude/skills/` and keeps a marked block in the project's
+`CLAUDE.md`; it leaves the rest of the file alone. This plugin doesn't bundle those skills, because most of them call
+`cliext` commands that only exist where the package is installed. This plugin's `clarify` and asset pack scripts come
+from the package (0.36.1); its input test template is newer than the package's (see the CHANGELOG).
+
+With this plugin's hooks, every `unity command cliext...` call still needs `--project-path`, `--caller` and `--skill`
+(`unity-cli.project-path`, `unity-cli.caller`). The package's skills leave those flags out, so the first such call is
+blocked and Claude retries it with the flags.
+
 ## Notes
 
 - No licensed art is included.
+- Files taken from Unity CLI Extensions are under Quin Henshaw's MIT license; see
+  [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 - Quin's debug menu templates predate the new style rules (inline comments, non-underscore fields), so code copied from
   them gets style warnings until it's tidied.
 - The VFX scripts need Python 3 with Pillow and numpy; the asset pack and readout scripts need Python 3. The Steam Deck
   scripts need bash, ssh and tar and a Deck paired with the SteamOS Devkit Client.
-- The upstream repo has no license file. Ask Quin before publishing this fork publicly.
+- The original quins-unity-skills repo (the 0.1.0 fork source) has no license file; the files refreshed from Unity CLI
+  Extensions are MIT. Ask Quin about the rest before promoting this fork widely.

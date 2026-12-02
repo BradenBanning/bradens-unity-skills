@@ -2,6 +2,25 @@
 
 Newest first. Bump `version` in both `.claude-plugin/plugin.json` and `.claude-plugin/marketplace.json` for every release, or installed copies won't update.
 
+## 0.3.0 (2026-12-02)
+
+Refreshed from Quin Henshaw's [Unity CLI Extensions](https://github.com/qhenshaw/UnityCLIExtensions) 0.36.1 (MIT),
+the Unity package that now carries Quin's skills. Only the skills both projects share were taken; the package's
+`unity-cliext*` skills need the package installed, so they stay with it (see the README's companion section).
+
+- **clarify:** the assumptions are no longer a separate question. They go into one final question that confirms them
+  and gives the go-ahead (Accept and go / Correct something), and an unclear reply is never taken as a go.
+- **unity-asset-pack-extraction:** new extractor and material converter.
+  - The extractor's `--remove` takes a trial extraction back out, keeping dependencies something else still uses.
+  - A dry run lists each matching variant with its own dependency count and size, to choose before extracting.
+  - Matches that are skipped types aren't counted; `.asmref` and Shader Graph subgraphs are skipped too.
+  - The converter has `ConvertAll(folder)` plus a menu item, only turns alpha clipping on when the pack asks for it
+    and the texture has alpha, clears slots and keywords it doesn't set, and keeps HDR emission times intensity.
+  - The skill doc covers these, with the `cliext` steps made optional.
+- **unity-playmode-input-tests:** unchanged. The package's input template predates this plugin's chord fix (0.2.3).
+- Added `THIRD_PARTY_NOTICES.md` with the MIT license for the taken files, and a README section on Unity CLI
+  Extensions as an optional companion.
+
 ## 0.2.3 (2026-11-15, `41e3053`)
 
 - **unity-playmode-input-tests:** `Press` and `Release` in the `InputTestBase` template take several buttons and write them into one event per device, so a chord is one call: `Press(Keyboard.leftShiftKey, Keyboard.dKey)`. Two separate events for the same device in one frame undo each other, because each one is built from the device's current state. The gamepad example now waits a frame between centring the stick and tapping a button. A Shift+D example was added, and the skill lists the gotcha. Checked with a probe in a Unity 6.6 Editor.
